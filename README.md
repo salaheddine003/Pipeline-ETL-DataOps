@@ -1,106 +1,139 @@
 # Pipeline ETL DataOps
 
-> **Auteur** : Salaheddine Abbar  
-> **Cours** : DevOps & DataOps — Dr. Abdelhak Touiti  
-> **Stack** : Python 3.12 · pandas · PostgreSQL 15 · Docker · pytest · GitHub Actions
+<p>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-15-4169E1?style=for-the-badge&logo=postgresql&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white">
+  <img alt="Pytest" src="https://img.shields.io/badge/pytest-Testing-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white">
+</p>
 
----
+Python ETL pipeline that extracts sales data from CSV, cleans and transforms it with pandas, then loads validated datasets into PostgreSQL.
 
-## Principe fondamental
+Author: **Salaheddine Abbar**
 
-> **Transformer AVANT de stocker.**  
-> Toutes les transformations sont effectuees en pandas. PostgreSQL ne recoit que des donnees propres et validees.
+## Core Principle
 
-| Etape | Outil | Fichier |
-|-------|-------|---------|
-| Extract | `pd.read_csv()` | `src/extract.py` |
-| Transform | pandas | `src/transform.py` |
+Transform before loading.
+
+All data quality rules are applied in pandas before insertion into PostgreSQL. The database receives only clean, validated, analytics-ready data.
+
+## Architecture
+
+| Step | Tool | File |
+| --- | --- | --- |
+| Extract | `pandas.read_csv()` | `src/extract.py` |
+| Transform | pandas cleaning and aggregation | `src/transform.py` |
 | Load | SQLAlchemy + psycopg2 | `src/load.py` |
+| Orchestration | Python runner + logging | `src/run.py` |
+| Validation | pytest | `tests/` |
+| Warehouse | PostgreSQL 15 | `docker-compose.yml` |
 
-## Structure du projet
+## Repository Structure
 
+```text
+src/
+  extract.py
+  transform.py
+  load.py
+  run.py
+data/
+  ventes.csv
+tests/
+  conftest.py
+  test_transforms.py
+  test_load.py
+.github/
+  workflows/
+    ci.yml
+docker-compose.yml
+requirements.txt
+pytest.ini
 ```
-tp-devops/
-  src/
-    extract.py          # E : lit le CSV -> DataFrame brut
-    transform.py        # T : clean() + aggregate_by_month() + aggregate_by_category()
-    load.py             # L : ecrit les DataFrames dans PostgreSQL
-    run.py              # Orchestrateur E->T->L + logging
-  data/
-    ventes.csv          # Fichier source (10 lignes, 2 invalides intentionnelles)
-  tests/
-    conftest.py         # Fixtures DataFrames + connexion DB
-    test_transforms.py  # Tests unitaires pandas (SANS base de donnees)
-    test_load.py        # Tests integration load dans PostgreSQL
-  .github/
-    workflows/
-      ci.yml            # Workflow GitHub Actions
-  docker-compose.yml
-  requirements.txt
-  pytest.ini
-```
 
-## Demarrage rapide
+## Quick Start
 
-### 1. Lancer PostgreSQL avec Docker
+Start PostgreSQL:
 
 ```bash
 docker-compose up -d
-docker ps
-docker exec -it etl_warehouse psql -U etl_user -d warehouse -c "\l"
 ```
 
-### 2. Installer les dependances
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Lancer le pipeline ETL
+Run the ETL pipeline:
 
 ```bash
 python src/run.py
 ```
 
-### 4. Lancer les tests
+Run tests:
 
 ```bash
-# Tests unitaires pandas uniquement (pas besoin de PostgreSQL)
 pytest -v tests/test_transforms.py
-
-# Tests d'integration (necessite PostgreSQL)
 pytest -v tests/test_load.py
-
-# Tous les tests avec couverture
 pytest -v --cov=src --cov-report=term-missing
 ```
 
-## Donnees source
+## Source Data
 
-| id | client_email | date_vente | montant | categorie |
-|----|-------------|------------|---------|-----------|
-| 1 | alice@mail.com | 2024-01-05 | 120.50 | Electronique |
-| 2 | bob@mail.com | 2024-01-12 | 45.00 | Vetements |
-| 3 | alice@mail.com | 2024-01-18 | 320.00 | Electronique |
-| 4 | carol@mail.com | 2024-02-03 | 89.90 | Maison |
-| 5 | bob@mail.com | 2024-02-14 | 210.00 | Electronique |
-| 6 | dave@mail.com | 2024-02-20 | 15.50 | Vetements |
-| 7 | *(vide)* | 2024-03-01 | 60.00 | Maison |
-| 8 | carol@mail.com | 2024-03-08 | 430.00 | Electronique |
-| 9 | alice@mail.com | 2024-03-15 | 75.00 | Maison |
-| 10 | eve@mail.com | 2024-03-22 | -10.00 | Vetements |
+The input file is `data/ventes.csv`.
 
-**Lignes invalides** : ligne 7 (email vide) et ligne 10 (montant negatif) — eliminées par `clean()`.
+It contains 10 rows with 2 intentionally invalid records:
 
-## Valeurs attendues apres transformation
+| Invalid case | Rule |
+| --- | --- |
+| Empty email | Removed by `clean()` |
+| Negative amount | Removed by `clean()` |
 
-- Lignes valides apres `clean()` : **8**
-- CA total : **1 290,40 EUR**
-- CA janvier : 485,50 — CA fevrier : 315,40 — CA mars : 505,00
-- Mois distincts : **3**
+Expected transformation results:
 
-## Variables d'environnement
+- Valid rows after cleaning: `8`
+- Total revenue: `1290.40 EUR`
+- Distinct months: `3`
+- Monthly revenue:
+  - January: `485.50`
+  - February: `315.40`
+  - March: `505.00`
 
-| Variable | Valeur par defaut |
-|----------|-------------------|
-| `DATABASE_URL` | `postgresql://etl_user:etl_secret@localhost:5432/warehouse` |
+## Environment
+
+Default database URL:
+
+```text
+postgresql://etl_user:etl_secret@localhost:5432/warehouse
+```
+
+Override with:
+
+```bash
+export DATABASE_URL="postgresql://user:password@host:5432/database"
+```
+
+On PowerShell:
+
+```powershell
+$env:DATABASE_URL="postgresql://user:password@host:5432/database"
+```
+
+## Quality Checks
+
+This project includes:
+
+- Unit tests for transformation logic
+- Integration tests for PostgreSQL loading
+- Dockerized database environment
+- GitHub Actions workflow
+- Clear separation between extraction, transformation, loading, and orchestration
+
+## What This Project Demonstrates
+
+- Data engineering fundamentals
+- Data quality validation before storage
+- Python ETL project structure
+- PostgreSQL loading workflow
+- Docker-based local development
+- Automated testing mindset
